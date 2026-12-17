@@ -21,8 +21,8 @@ You need Git and Node.js 20 or newer, on Linux or macOS.
 2. Get the code and create your board:
 
    ```bash
-   git clone https://github.com/dandori-board/dandori-app
-   dandori-app/bin/dandori.js init dandori
+   git clone https://github.com/dandori-board/dandori-board
+   dandori-board/bin/dandori.js init dandori
    ```
 
 3. Edit `dandori/board.json` with your projects, columns and owners, and replace the example cards.
@@ -38,10 +38,10 @@ You need Git and Node.js 20 or newer, on Linux or macOS.
 5. Install the command and the Claude Code skill, pointing at your data:
 
    ```bash
-   ../dandori-app/install.sh .
+   ../dandori-board/install.sh .
    ```
 
-To update Dandori later, run `git pull` inside `dandori-app`.
+To update Dandori later, run `git pull` inside `dandori-board`.
 
 ## Commands
 
