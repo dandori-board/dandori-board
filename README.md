@@ -17,31 +17,31 @@ A personal kanban board stored as plain JSON in your own private Git repository,
 
 You need Git and Node.js 20 or newer, on Linux or macOS.
 
-1. Create an empty **private** repository for your data, for example `dandori-data`.
+1. Create an empty **private** repository for your data, for example `dandori`.
 2. Get the code and create your board:
 
    ```bash
-   git clone https://github.com/dandori-board/dandori
-   dandori/bin/dandori.js init dandori-data
+   git clone https://github.com/dandori-board/dandori-app
+   dandori-app/bin/dandori.js init dandori
    ```
 
-3. Edit `dandori-data/board.json` with your projects, columns and owners, and replace the example cards.
+3. Edit `dandori/board.json` with your projects, columns and owners, and replace the example cards.
 4. Push it to your private repository:
 
    ```bash
-   cd dandori-data
+   cd dandori
    git init -b main && git add . && git commit -m "Start my board"
-   git remote add origin git@github.com:YOU/dandori-data.git
+   git remote add origin git@github.com:YOU/dandori.git
    git push -u origin main
    ```
 
 5. Install the command and the Claude Code skill, pointing at your data:
 
    ```bash
-   ../dandori/install.sh .
+   ../dandori-app/install.sh .
    ```
 
-To update Dandori later, run `git pull` inside `dandori`.
+To update Dandori later, run `git pull` inside `dandori-app`.
 
 ## Commands
 
