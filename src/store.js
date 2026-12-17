@@ -117,6 +117,13 @@ export class Store {
     }
   }
 
+  replace(project, { lastNumber, cards }) {
+    const isDone = (card) => card.status === this.doneStatus;
+    const write = (folder, content) => Object.assign(this.file(folder, project), { content, dirty: true });
+    write('projects', { lastNumber, cards: cards.filter((card) => !isDone(card)) });
+    write('done', { cards: cards.filter(isDone) });
+  }
+
   save() {
     for (const [path, file] of this.files) {
       if (file.dirty) writeJson(path, file.content);
