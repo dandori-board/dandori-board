@@ -92,6 +92,19 @@ describe('sync', () => {
     git(cwd, 'config', 'user.email', 'test@example.com');
   };
 
+  test('a write without a Git identity is refused and changes nothing', (t) => {
+    git(dir, 'init', '--quiet');
+    git(dir, 'config', 'user.useConfigOnly', 'true');
+    const saved = { ...process.env };
+    t.after(() => Object.assign(process.env, saved));
+    for (const name of Object.keys(process.env)) if (/^(GIT_(AUTHOR|COMMITTER)_|EMAIL$)/.test(name)) delete process.env[name];
+    Object.assign(process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' });
+    t.after(() => ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM'].forEach((name) => name in saved || delete process.env[name]));
+    const before = readFileSync(join(dir, 'projects/website.json'), 'utf8');
+    assert.throws(() => run(['move', 'WEB-2', 'done', '--data', dir]), /user\.name/);
+    assert.equal(readFileSync(join(dir, 'projects/website.json'), 'utf8'), before);
+  });
+
   test('two clones keep each other up to date', () => {
     const root = mkdtempSync(join(tmpdir(), 'dandori-'));
     const [remote, other] = [join(root, 'remote.git'), join(root, 'other')];
