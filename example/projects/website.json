@@ -1,0 +1,29 @@
+{
+  "lastNumber": 3,
+  "cards": [
+    {
+      "key": "WEB-2",
+      "title": "Write the landing page copy",
+      "status": "doing",
+      "type": "task",
+      "priority": "high",
+      "owner": "Me",
+      "epic": "launch",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-06T12:00:00.000Z",
+      "log": [{ "at": "2026-01-05T12:00:00.000Z", "kind": "create", "text": "Created in backlog" }]
+    },
+    {
+      "key": "WEB-3",
+      "title": "Publish the site",
+      "status": "todo",
+      "type": "feature",
+      "priority": "medium",
+      "epic": "launch",
+      "dependsOn": ["WEB-2"],
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "log": [{ "at": "2026-01-05T12:00:00.000Z", "kind": "create", "text": "Created in todo" }]
+    }
+  ]
+}
