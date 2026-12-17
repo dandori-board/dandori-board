@@ -153,7 +153,10 @@ function write(command, args, options) {
   const dir = findDataDir(options.data);
   const git = new Git(dir);
   const sync = !options['no-sync'];
-  if (sync) git.pull();
+  if (sync) {
+    git.assertIdentity();
+    git.pull();
+  }
   const store = new Store(dir);
   const [card, message] = WRITES[command](store, args, options);
   store.save();

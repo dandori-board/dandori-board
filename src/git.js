@@ -26,6 +26,13 @@ export class Git {
     return this.try('rev-parse', '--abbrev-ref', '@{upstream}').ok;
   }
 
+  assertIdentity() {
+    if (!this.enabled || this.try('var', 'GIT_COMMITTER_IDENT').ok) return;
+    throw new DandoriError(
+      `Git has no user.name and user.email for ${this.dir}, nothing was changed. Set them and run this again.`,
+    );
+  }
+
   pull() {
     if (!this.enabled || !this.hasUpstream) return;
     const result = this.try('pull', '--rebase', '--autostash', '--quiet');
