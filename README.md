@@ -11,7 +11,7 @@ A personal kanban board stored as plain JSON in your own private Git repository,
 - **Cheap for agents.** The CLI prints one line per card, so an agent does not need to load the whole board to change one thing.
 - **Safe to automate.** Unknown cards, statuses and fields are refused, and every change is one commit that you can revert.
 
-> **Status:** the CLI and the Claude Code skill work. The web board is in development.
+![The board with the example project](assets/board.png)
 
 ## Set up your own
 
@@ -41,7 +41,21 @@ You need Git and Node.js 20 or newer, on Linux or macOS.
    ../dandori-board/install.sh .
    ```
 
+6. Open the board with `dandori open`, or with the Dandori shortcut in your Linux applications menu.
+
 To update Dandori later, run `git pull` inside `dandori-board`.
+
+## The board
+
+`dandori open` starts a small server that only your computer can reach, and opens the board in the browser.
+
+- Drag cards between columns, or press `1` to `5` on a selected card.
+- `C` creates a card in one line: `website: Add dark mode !high #feature @claude ~launch >WEB-2`.
+- `Ctrl K` finds any card or project, `/` filters, and the right button opens the card menu.
+- Click a card to edit it. Fields are saved when you leave them.
+- *Finished* groups the cards by version and copies a changelog.
+
+Changes are saved to the files at once, then committed and pushed together a few seconds later. Changes made by the CLI or by an agent show up by themselves.
 
 ## Commands
 
@@ -63,6 +77,9 @@ Commands that write pull first, then commit and push. Use `--no-sync` to skip Gi
 | `board.json` | Columns, card types, priorities, owners and projects |
 | `projects/<id>.json` | Open cards of a project, and the last number used |
 | `done/<id>.json` | Finished cards of a project |
+| `assets/` | Optional images for projects and owners |
+
+In `board.json`, `language` can be `en` or `pt-BR`. A project can have a `"logo": "website.png"`, and `"avatars": { "Me": "me.png" }` sets the pictures of the owners. Both look inside `assets/`.
 
 The last column always means done. `dandori check` looks for problems in the data.
 

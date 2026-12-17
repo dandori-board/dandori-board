@@ -4,9 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { addCard, addNote, check, fieldNames, moveCard, openDependencies, setFields, setImpediment } from './cards.js';
 import { Git } from './git.js';
+import { withLockSync } from './lock.js';
+import { open } from './open.js';
 import { DandoriError, Store, findDataDir, saveDataDir } from './store.js';
 
 const HELP = `dandori <command>
+
+Board
+  open                             Open the board in the browser
+       --port N --no-browser --stop-when-idle
 
 Read
   projects                         List the projects
@@ -44,7 +50,10 @@ const OPTIONS = {
   note: { type: 'string' },
   search: { type: 'string' },
   data: { type: 'string' },
+  port: { type: 'string' },
   done: { type: 'boolean' },
+  'no-browser': { type: 'boolean' },
+  'stop-when-idle': { type: 'boolean' },
   full: { type: 'boolean' },
   json: { type: 'boolean' },
   'no-sync': { type: 'boolean' },
@@ -63,7 +72,7 @@ function line(store, card) {
     card.title,
     card.owner && `@${card.owner}`,
     card.epic && `~${card.epic}`,
-    card.version && `v${card.version}`,
+    card.version && `v${card.version.replace(/^v/i, '')}`,
     card.impediment && `[impeded: ${card.impediment}]`,
     waiting.length && `[depends on ${waiting.join(', ')}]`,
   ]
@@ -149,8 +158,15 @@ function init(target) {
   return `Board created in ${dir}. Run "dandori use ${dir}" to make it the default.`;
 }
 
-function write(command, args, options) {
-  const dir = findDataDir(options.data);
+// A new card gets another number when someone else used the same one first.
+function current(dir, card) {
+  const store = new Store(dir);
+  const project = store.project(card.key.split('-')[0]);
+  const cards = store.cards(project, { open: true, done: true });
+  return cards.find((c) => c.createdAt === card.createdAt && c.title === card.title) || store.card(card.key);
+}
+
+function write(dir, command, args, options) {
   const git = new Git(dir);
   const sync = !options['no-sync'];
   if (sync) {
@@ -164,7 +180,8 @@ function write(command, args, options) {
     git.commit(message);
     git.push();
   }
-  return options.json ? JSON.stringify(card, null, 2) : line(store, card);
+  const saved = current(dir, card);
+  return options.json ? JSON.stringify(saved, null, 2) : line(new Store(dir), saved);
 }
 
 export function run(argv) {
@@ -178,7 +195,10 @@ export function run(argv) {
   const [command, ...args] = positionals;
   if (!command || options.help) return HELP;
   if (command === 'init') return init(args[0]);
-  if (Object.hasOwn(WRITES, command)) return write(command, args, options);
+  if (Object.hasOwn(WRITES, command)) {
+    const dir = findDataDir(options.data);
+    return withLockSync(dir, () => write(dir, command, args, options));
+  }
 
   if (command === 'use') {
     const dir = findDataDir(args[0]);
@@ -187,10 +207,24 @@ export function run(argv) {
   }
   const dir = findDataDir(options.data);
   if (command === 'sync') {
-    const git = new Git(dir);
-    git.pull();
-    git.push();
+    withLockSync(dir, () => {
+      const git = new Git(dir);
+      git.assertIdentity();
+      git.commit('Save pending changes');
+      git.pull();
+      git.push();
+    });
     return 'Synced';
+  }
+  if (command === 'open') {
+    const port = Number(options.port ?? 4720);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new DandoriError(`Invalid port "${options.port}"`);
+    return open(dir, {
+      port,
+      browser: !options['no-browser'],
+      stopWhenIdle: options['stop-when-idle'],
+      sync: !options['no-sync'],
+    });
   }
   const store = new Store(dir);
   if (command === 'projects') {

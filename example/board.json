@@ -1,5 +1,6 @@
 {
   "name": "My board",
+  "language": "en",
   "columns": [
     { "id": "backlog", "name": "Backlog", "limit": 0 },
     { "id": "todo", "name": "To do", "limit": 0 },

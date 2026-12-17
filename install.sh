@@ -21,4 +21,20 @@ if [ $# -gt 0 ]; then
   "$root/bin/dandori.js" use "$1"
 fi
 
-echo "Installed. If 'dandori' is not found, add ~/.local/bin to your PATH."
+if [ "$(uname)" = Linux ]; then
+  applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  mkdir -p "$applications"
+  # The full path to Node is needed because desktop menus do not load the shell profile.
+  cat > "$applications/dandori.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Dandori
+Comment=Personal kanban board
+Exec="$(command -v node)" "$root/bin/dandori.js" open --stop-when-idle
+Icon=$root/assets/logo.svg
+Terminal=false
+Categories=Office;ProjectManagement;
+EOF
+fi
+
+echo "Installed. Run 'dandori open' to see the board. If 'dandori' is not found, add ~/.local/bin to your PATH."

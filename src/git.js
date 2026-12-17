@@ -1,5 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { DandoriError } from './store.js';
+import { mergeProject } from './merge.js';
+import { DandoriError, Store } from './store.js';
+
+const MAX_OUTPUT = 64 * 1024 * 1024;
+const PUSH_ATTEMPTS = 6;
 
 export class Git {
   constructor(dir) {
@@ -7,7 +11,7 @@ export class Git {
   }
 
   run(...args) {
-    return execFileSync('git', ['-C', this.dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return execFileSync('git', ['-C', this.dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_OUTPUT }).trim();
   }
 
   try(...args) {
@@ -35,10 +39,47 @@ export class Git {
 
   pull() {
     if (!this.enabled || !this.hasUpstream) return;
-    const result = this.try('pull', '--rebase', '--autostash', '--quiet');
-    if (!result.ok) {
-      this.try('rebase', '--abort');
-      throw new DandoriError(`Could not pull the board, nothing was changed:\n${result.output}`);
+    const fetched = this.try('fetch', '--quiet');
+    if (!fetched.ok) throw new DandoriError(`Could not reach the remote board:\n${fetched.output}`);
+    this.integrate();
+  }
+
+  integrate() {
+    if (this.try('merge-base', '--is-ancestor', '@{upstream}', 'HEAD').ok) return;
+    const rebase = this.try('rebase', '--autostash', '--quiet', '@{upstream}');
+    if (rebase.ok) return;
+    this.try('rebase', '--abort');
+    this.mergeCards(rebase.output);
+  }
+
+  // Git compares lines, so two changes in one project file can conflict even when they touch different cards.
+  mergeCards(reason) {
+    const base = this.run('merge-base', 'HEAD', '@{upstream}');
+    const changed = this.run('diff', '--name-only', base, 'HEAD').split('\n');
+    if (this.run('status', '--porcelain', '-uno') || !changed.every((path) => /^(projects|done)\/[^/]+\.json$/.test(path))) {
+      throw new DandoriError(`The board changed in two places and needs a manual merge in ${this.dir}:\n${reason}`);
+    }
+    const ids = [...new Set(changed.map((path) => path.split('/')[1].replace('.json', '')))];
+    const read = (ref, path) => {
+      const file = this.try('show', `${ref}:${path}`);
+      return file.ok ? JSON.parse(file.output) : { cards: [] };
+    };
+    const load = (ref, id) => {
+      const open = read(ref, `projects/${id}.json`);
+      return { lastNumber: open.lastNumber || 0, cards: [...open.cards, ...read(ref, `done/${id}.json`).cards] };
+    };
+    const merged = ids.map((id) => [id, mergeProject(load(base, id), load('HEAD', id), load('@{upstream}', id))]);
+    const messages = this.run('log', '--reverse', '--format=%s', `${base}..HEAD`).split('\n');
+    const previous = this.run('rev-parse', 'HEAD');
+    try {
+      this.run('reset', '--hard', '--quiet', '@{upstream}');
+      const store = new Store(this.dir);
+      for (const [id, content] of merged) store.replace(store.project(id), content);
+      store.save();
+      this.commit(messages.length === 1 ? messages[0] : `${messages.length} changes merged\n\n${messages.join('\n')}`);
+    } catch (error) {
+      this.run('reset', '--hard', '--quiet', previous);
+      throw error;
     }
   }
 
@@ -52,11 +93,13 @@ export class Git {
 
   push() {
     if (!this.enabled || !this.hasUpstream) return;
-    if (this.try('push', '--quiet').ok) return;
-    this.pull();
-    const retry = this.try('push', '--quiet');
-    if (!retry.ok) {
-      throw new DandoriError(`Saved and committed locally, but the push failed. Run "dandori sync" later.\n${retry.output}`);
+    let result = this.try('push', '--quiet');
+    for (let attempt = 1; !result.ok && attempt < PUSH_ATTEMPTS; attempt += 1) {
+      this.pull();
+      result = this.try('push', '--quiet');
+    }
+    if (!result.ok) {
+      throw new DandoriError(`Saved and committed locally, but the push failed. Run "dandori sync" later.\n${result.output}`);
     }
   }
 }
