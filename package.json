@@ -1,0 +1,10 @@
+{
+  "name": "dandori",
+  "version": "0.1.0",
+  "description": "A personal kanban board stored as plain JSON in your own Git repository",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "dandori": "bin/dandori.js" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

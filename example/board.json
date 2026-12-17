@@ -1,0 +1,21 @@
+{
+  "name": "My board",
+  "columns": [
+    { "id": "backlog", "name": "Backlog", "limit": 0 },
+    { "id": "todo", "name": "To do", "limit": 0 },
+    { "id": "doing", "name": "In progress", "limit": 3 },
+    { "id": "review", "name": "In review", "limit": 0 },
+    { "id": "done", "name": "Done", "limit": 0 }
+  ],
+  "types": [
+    { "id": "task", "name": "Task", "color": "#2F78C4" },
+    { "id": "feature", "name": "Feature", "color": "#2E8B57" },
+    { "id": "improvement", "name": "Improvement", "color": "#7A5FD0" },
+    { "id": "bug", "name": "Bug", "color": "#D2453A" }
+  ],
+  "priorities": ["high", "medium", "low"],
+  "owners": ["Me", "Claude"],
+  "projects": [
+    { "id": "website", "key": "WEB", "name": "Website", "area": "Personal", "description": "Example project" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "cards": [
+    {
+      "key": "WEB-1",
+      "title": "Pick a domain name",
+      "status": "done",
+      "type": "task",
+      "priority": "low",
+      "version": "0.1.0",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-04T12:00:00.000Z",
+      "doneAt": "2026-01-04T12:00:00.000Z",
+      "log": [{ "at": "2026-01-02T12:00:00.000Z", "kind": "create", "text": "Created in backlog" }]
+    }
+  ]
+}
