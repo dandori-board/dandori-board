@@ -1,16 +1,22 @@
 import { boardView, openQuickAdd } from './board.js';
 import { PATHS, h, icon, projectLogo } from './dom.js';
 import { doneView } from './done.js';
+import { epicsView, openEpics } from './epics.js';
 import { priorityName, setLanguage, t } from './i18n.js';
-import { closeOverlay, nextOwner, nextPriority, openPalette, overlayOpen, toggleImpediment } from './overlay.js';
+import { closeOverlay, confirmRemove, nextOwner, nextPriority, openPalette, overlayOpen, toggleImpediment } from './overlay.js';
 import { panelView } from './panel.js';
-import { api, attempt, findCard, load, move, notify, onChange, project, remember, select, state, visible } from './state.js';
+import { settingsView } from './settings.js';
+import {
+  activeProjects, api, attempt, findCard, followAddress, load, move, notify, onChange, project, reload, remember, select, shift, state, visible,
+} from './state.js';
 
 const POLL = 4000;
+const VIEWS = { board: boardView, epics: epicsView, done: doneView, settings: settingsView };
 const $ = (id) => document.getElementById(id);
 
 const setView = (view) => {
   state.view = view;
+  state.menuOpen = false;
   notify('view');
 };
 
@@ -22,18 +28,26 @@ function syncStatus() {
 
 function sidebar() {
   const { board, filters } = state;
+  const pick = (id, epic = null) => {
+    Object.assign(filters, { project: id, epic });
+    if (state.view === 'settings') state.view = 'board';
+    state.menuOpen = false;
+    notify('view');
+  };
   const open = (item) => state.cards.filter((card) => project(card) === item).length;
-  const shown = board.projects.filter((item) => state.allProjects || state.view === 'done' || open(item) || filters.project === item.id);
+  const projects = activeProjects();
+  const epics = openEpics(filters.project);
+  const shown = projects.filter((item) => state.allProjects || state.view === 'done' || open(item) || filters.project === item.id);
   const areas = [...new Set(shown.map((item) => item.area))];
-  const hidden = board.projects.length - shown.length;
+  const hidden = projects.length - shown.length;
   const link = (label, active, run, ...extra) =>
     h('button', { type: 'button', class: active ? 'link active' : 'link', 'aria-pressed': String(active), onclick: run }, ...extra, h('span', { class: 'label' }, label));
   const theme = (id) =>
     h('button', { type: 'button', 'aria-pressed': String(state.theme === id), onclick: () => { state.theme = id; remember('theme', id); notify('view'); } }, t(id));
   return [
-    h('div', { class: 'brand' }, h('img', { src: '/logo.svg', alt: '', width: 28, height: 28 }), board.name),
-    h('div', {}, link(t('board'), state.view === 'board', () => setView('board')), link(t('finished'), state.view === 'done', () => setView('done'))),
-    h('div', {}, link(t('allProjects'), !filters.project, () => { filters.project = null; notify('view'); })),
+    h('div', { class: 'brand' }, h('img', { src: board.logo ? `/data/${board.logo}` : '/logo.svg', alt: '', width: 28, height: 28 }), board.name),
+    h('div', {}, link(t('board'), state.view === 'board', () => setView('board')), link(t('epics'), state.view === 'epics', () => setView('epics')), link(t('finished'), state.view === 'done', () => setView('done'))),
+    h('div', {}, link(t('allProjects'), !filters.project, () => pick(null))),
     areas.map((area) =>
       h(
         'div',
@@ -43,7 +57,7 @@ function sidebar() {
           .filter((item) => item.area === area)
           .map((item) => {
             const active = filters.project === item.id;
-            const button = link(item.name, active, () => { filters.project = active ? null : item.id; notify('view'); }, projectLogo(item));
+            const button = link(item.name, active, () => pick(active ? null : item.id), projectLogo(item));
             button.append(h('span', { class: 'key' }, state.view === 'done' ? state.done.filter((card) => project(card) === item).length : open(item)));
             return button;
           }),
@@ -52,7 +66,19 @@ function sidebar() {
     state.view === 'board' &&
       (hidden > 0 || state.allProjects) &&
       h('button', { type: 'button', class: 'link quiet', onclick: () => { state.allProjects = !state.allProjects; notify('view'); } }, state.allProjects ? t('hideProjects') : t('idleProjects', { n: hidden })),
-    h('div', { class: 'bottom' }, syncStatus(), h('h3', {}, t('theme')), h('div', { class: 'segmented', role: 'group', 'aria-label': t('theme') }, theme('graphite'), theme('paper'))),
+    epics.length > 0 &&
+      h(
+        'div',
+        {},
+        h('h3', {}, t('epics')),
+        epics.map((epic) => {
+          const active = filters.epic === epic.name && filters.project === epic.project.id;
+          const button = link(epic.name, active, () => pick(active ? null : epic.project.id, active ? null : epic.name), projectLogo(epic.project));
+          button.append(h('span', { class: 'key' }, `${epic.percent}%`));
+          return button;
+        }),
+      ),
+    h('div', { class: 'bottom' }, syncStatus(), link(t('settings'), state.view === 'settings', () => setView('settings'), icon(PATHS.settings)), h('h3', {}, t('theme')), h('div', { class: 'segmented', role: 'group', 'aria-label': t('theme') }, theme('graphite'), theme('paper'))),
   ].flat(2).filter(Boolean);
 }
 
@@ -69,11 +95,16 @@ function header() {
     id: 'filter', type: 'search', 'aria-label': t('filter'), placeholder: `${t('filter')}  /`, value: filters.text,
     oninput: (event) => { filters.text = event.target.value; notify('filter'); },
   });
+  const menu = h('button', { type: 'button', class: 'button phone', 'aria-label': t('menu'), onclick: () => { state.menuOpen = true; notify('view'); } }, icon(PATHS.menu));
+  if (state.view === 'settings') return [menu, h('h1', {}, t('settings'))];
   return [
+    menu,
     h('h1', {}, board.projects.find((item) => item.id === filters.project)?.name || t('allProjects')),
+    filters.epic &&
+      h('button', { type: 'button', class: 'button active', 'aria-label': t('clearEpic', { name: filters.epic }), onclick: () => { filters.epic = null; notify('view'); } }, icon(PATHS.flag, { size: 12 }), filters.epic, icon(PATHS.close, { size: 12 })),
     h('span', { class: 'quiet', id: 'count' }, state.view === 'board' && t('open', { n: visible(state.cards).length })),
     search,
-    h('button', { type: 'button', class: 'button', onclick: () => openPalette({ newCard: openQuickAdd }) }, icon(PATHS.search, { size: 14 }), h('kbd', {}, 'Ctrl K')),
+    h('button', { type: 'button', class: 'button', 'aria-label': t('palette'), onclick: () => openPalette({ newCard: openQuickAdd }) }, icon(PATHS.search, { size: 14 }), h('kbd', {}, 'Ctrl K')),
     h(
       'div',
       { class: 'end filters' },
@@ -81,7 +112,7 @@ function header() {
       filter('priority', board.priorities.map((priority) => [priority, priorityName(priority)])),
       filter('owner', board.owners.map((owner) => [owner, owner])),
       state.view === 'board' && h('button', { type: 'button', class: filters.stopped ? 'button active' : 'button', 'aria-pressed': String(filters.stopped), onclick: () => { filters.stopped = !filters.stopped; notify('view'); } }, t('stopped')),
-      h('button', { type: 'button', class: 'button primary', onclick: () => openQuickAdd() }, t('newCard'), h('kbd', {}, 'C')),
+      h('button', { type: 'button', class: 'button primary', onclick: () => openQuickAdd() }, icon(PATHS.plus, { size: 14 }), h('span', {}, t('newCard')), h('kbd', {}, 'C')),
     ),
   ].filter(Boolean);
 }
@@ -93,7 +124,7 @@ function content() {
   const positions = [box, ...box.querySelectorAll('.column')].map((item) => [item.dataset.column, item.scrollLeft, item.scrollTop]);
   const opened = [...document.querySelectorAll('details')].map((item) => item.open);
   box.className = state.view;
-  box.replaceChildren(...(state.view === 'board' ? boardView() : doneView()));
+  box.replaceChildren(...VIEWS[state.view]());
   const details = [...document.querySelectorAll('details')];
   if (opened.length === details.length) details.forEach((item, index) => (item.open = opened[index]));
   for (const [id, left, top] of positions) {
@@ -117,6 +148,10 @@ const typing = () => document.activeElement?.matches('input, textarea, select');
 
 onChange((reason) => {
   document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.density = state.density;
+  document.body.classList.toggle('menu-open', state.menuOpen);
+  document.body.classList.toggle('panel-open', Boolean(state.selected));
+  document.title = state.board.name;
   if (reason === 'sync') {
     document.querySelector('.sync')?.remove();
     const status = syncStatus();
@@ -127,7 +162,7 @@ onChange((reason) => {
   if (reason === 'filter') $('count').textContent = t('open', { n: visible(state.cards).length });
   else if (reason !== 'selection' && document.activeElement?.id !== 'filter') $('header').replaceChildren(...header());
   if (!(reason === 'cards' && state.quick && document.activeElement?.closest('.quick'))) content();
-  if (reason === 'selection' || (reason === 'cards' && !$('panel').contains(document.activeElement))) panel();
+  if (reason === 'selection' || !state.selected || (reason === 'cards' && !$('panel').contains(document.activeElement))) panel();
   else if (reason === 'cards' && state.selected && !document.activeElement.matches('#panel input, #panel textarea')) panel();
 });
 
@@ -142,10 +177,7 @@ async function poll() {
   const changedSync = JSON.stringify(next.sync) !== JSON.stringify(state.sync);
   state.sync = next.sync;
   if (next.revision !== state.revision && !state.dragging && !overlayOpen() && !typing()) {
-    await load();
-    const selected = state.selected && findCard(state.selected.key);
-    if (selected && selected.updatedAt !== state.selected.updatedAt) state.selected = await api.get(`cards/${selected.key}`);
-    notify('cards');
+    await attempt(reload);
   } else if (changedSync) notify('sync');
 }
 
@@ -177,6 +209,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape') {
     if (overlayOpen()) closeOverlay();
+    else if (state.menuOpen) setView(state.view);
     else if (typing()) document.activeElement.blur();
     else if (state.selected) select(null);
     return;
@@ -184,14 +217,19 @@ document.addEventListener('keydown', (event) => {
   if (overlayOpen() || typing() || event.ctrlKey || event.metaKey || event.altKey) return;
   if (Date.now() - goPressed < 1000) {
     goPressed = 0;
-    const view = { b: 'board', d: 'done' }[key];
+    const view = { b: 'board', d: 'done', e: 'epics', c: 'settings' }[key];
     if (view) setView(view);
     return;
   }
   if (key === 'g') goPressed = Date.now();
   else if (key === 'c') { event.preventDefault(); openQuickAdd(); }
   else if (key === '/') { event.preventDefault(); $('filter').focus(); }
-  else if (key.startsWith('arrow')) { if (!$('panel').contains(document.activeElement)) focusCard(event); }
+  else if (event.shiftKey && ['arrowup', 'arrowdown'].includes(key)) {
+    const card = findCard(document.activeElement?.closest('.card')?.dataset.key);
+    if (!card) return;
+    event.preventDefault();
+    shift(card, key === 'arrowup' ? -1 : 1);
+  } else if (key.startsWith('arrow')) { if (!$('panel').contains(document.activeElement)) focusCard(event); }
   else {
     const focused = document.activeElement?.closest('.card')?.dataset.key;
     const card = findCard(focused || state.selected?.key);
@@ -202,15 +240,19 @@ document.addEventListener('keydown', (event) => {
     else if (key === 'i') { event.preventDefault(); toggleImpediment(card); }
     else if (key === 'r') nextOwner(card);
     else if (key === 'p') nextPriority(card);
+    else if (event.key === 'Delete') confirmRemove(card);
     else if (key === 'e' && state.selected) { event.preventDefault(); document.querySelector('#panel .title').focus(); }
   }
 });
 
 await attempt(async () => {
+  setLanguage(navigator.language);
   await load();
   setLanguage(state.board.language);
-  document.title = state.board.name;
   notify('view');
+  if (location.hash) await followAddress();
+  addEventListener('popstate', followAddress);
+  $('backdrop').addEventListener('click', () => setView(state.view));
   setInterval(poll, POLL);
   document.addEventListener('visibilitychange', poll);
 });

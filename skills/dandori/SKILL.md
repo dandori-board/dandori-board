@@ -26,6 +26,8 @@ dandori set WEB-12 priority=low owner=Claude dependsOn=WEB-9
 dandori note WEB-12 "..."
 dandori impede WEB-12 "waiting for the API"
 dandori resolve WEB-12
+dandori order WEB-12 --before WEB-9         # or --first, --last
+dandori remove WEB-12
 ```
 
 Rules:
@@ -34,5 +36,6 @@ Rules:
 - Do not run `--help` or `projects` first. A refused command prints the valid values.
 - Look for an existing card (`dandori list website --search TEXT`) before adding one.
 - Move a card only when the user asks or a rule in the current repository says so.
+- Remove a card only when the user asks for that card to be deleted.
 - Keep notes short: what changed, the commit and what is left.
 - If a command is refused, fix the arguments. Do not work around it.

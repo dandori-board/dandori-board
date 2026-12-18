@@ -31,6 +31,12 @@ export const PATHS = {
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   flag: 'M5 21V4h13l-3 4.500 3 4.500H5',
   plus: 'M12 5v14M5 12h14',
+  more: 'M12 5.500v.01M12 12v.01M12 18.500v.01',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  up: 'M6 14l6-6 6 6',
+  down: 'M6 10l6 6 6-6',
+  trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
 };
 
 const TYPE_PATHS = {

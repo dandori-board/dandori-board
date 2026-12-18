@@ -1,4 +1,6 @@
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The position in a column is not a reason to bring back a card that was deleted.
+const edited = ({ rank: before, ...old }, { rank: after, ...card }) => !same(old, card);
 const byKey = (cards) => new Map(cards.map((card) => [card.key, card]));
 const number = (key) => Number(key.split('-').at(-1));
 
@@ -38,13 +40,13 @@ export function mergeProject(base, ours, theirs) {
     const [old, current] = [before.get(card.key), mine.get(card.key)];
     if (!old) cards.push(card);
     else if (!current) {
-      if (!same(old, card)) cards.push(card);
+      if (edited(old, card)) cards.push(card);
     } else if (same(old, current)) cards.push(card);
     else cards.push(same(old, card) ? current : mergeCard(old, current, card));
   }
   for (const card of ours.cards) {
     const old = before.get(card.key);
-    if (old && !other.has(card.key) && !same(old, card)) cards.push(card);
+    if (old && !other.has(card.key) && edited(old, card)) cards.push(card);
   }
   const touched = (card) => {
     const source = mine.get(card.key);

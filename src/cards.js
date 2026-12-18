@@ -1,7 +1,11 @@
+import { arrange, place } from '../web/order.js';
 import { DandoriError } from './store.js';
 
 export const openDependencies = (store, card) =>
-  (card.dependsOn || []).filter((key) => store.card(key).status !== store.doneStatus);
+  (card.dependsOn || []).filter((key) => store.find(key)?.status !== store.doneStatus);
+
+export const columnCards = (store, status) =>
+  arrange(store.allCards().filter((card) => card.status === status), store.board.priorities);
 
 const stamp = () => new Date().toISOString();
 
@@ -70,19 +74,38 @@ export function addCard(store, projectRef, title, options = {}) {
   });
 }
 
-export function moveCard(store, key, statusRef, { version, note } = {}) {
+function reorder(store, card, beforeKey) {
+  const before = beforeKey && store.card(beforeKey);
+  if (before && (before === card || before.status !== card.status)) {
+    throw new DandoriError(`${before.key} is not another card in ${card.status}`);
+  }
+  for (const [other, rank] of place(columnCards(store, card.status), card, before)) {
+    other.rank = rank;
+    store.update(other);
+  }
+}
+
+// "before" is the key of the card that will come next, or null to go to the end of the column.
+export function moveCard(store, key, statusRef, { version, note, before } = {}) {
   const card = store.card(key);
   const status = store.status(statusRef);
-  if (status === card.status && !version && !note) throw new DandoriError(`${card.key} is already in ${status}`);
+  const finishing = status === store.doneStatus && status !== card.status;
+  const waiting = openDependencies(store, card);
+  if (finishing && store.board.rules?.blockDependents && waiting.length) {
+    throw new DandoriError(`${card.key} depends on ${waiting.join(', ')}. Finish that first.`);
+  }
+  if (status === card.status && !version && !note && before === undefined) throw new DandoriError(`${card.key} is already in ${status}`);
   if (note) record(card, 'note', note);
   if (version) card.version = version;
   if (status !== card.status) {
     record(card, 'move', `${card.status} → ${status}`);
     card.status = status;
+    delete card.rank;
     if (status === store.doneStatus) card.doneAt = card.updatedAt;
     else delete card.doneAt;
   }
   store.update(card);
+  if (before !== undefined && status !== store.doneStatus) reorder(store, card, before);
   return card;
 }
 
@@ -118,6 +141,49 @@ export function setImpediment(store, key, reason) {
   record(card, 'impediment', reason ? `Impeded: ${reason}` : 'Impediment removed');
   store.update(card);
   return card;
+}
+
+export function removeCard(store, key) {
+  const card = store.card(key);
+  const dependents = store.allCards({ open: true, done: true }).filter((other) => other.dependsOn?.includes(card.key));
+  for (const other of dependents) {
+    other.dependsOn = other.dependsOn.filter((item) => item !== card.key);
+    if (!other.dependsOn.length) delete other.dependsOn;
+    record(other, 'edit', `${card.key} was deleted and is no longer a dependency`);
+    store.update(other);
+  }
+  store.remove(card);
+  return { ...card, dependents: dependents.map((other) => other.key) };
+}
+
+export function restoreCard(store, { dependents = [], ...card }) {
+  const project = store.project(String(card.key).split('-')[0]);
+  const number = Number(String(card.key).split('-')[1]);
+  if (!(number > 0 && number <= store.file('projects', project).content.lastNumber)) throw new DandoriError(`${card.key} was never used`);
+  if (store.find(card.key)) throw new DandoriError(`${card.key} already exists`);
+  store.status(card.status);
+  if (!card.title) throw new DandoriError('The title cannot be empty');
+  record(card, 'edit', 'Restored');
+  store.update(card);
+  for (const key of dependents) {
+    const other = store.find(key);
+    if (!other || other.dependsOn?.includes(card.key)) continue;
+    other.dependsOn = [...(other.dependsOn || []), card.key];
+    store.update(other);
+  }
+  return card;
+}
+
+export function renameEpic(store, projectRef, from, to) {
+  const project = store.project(projectRef);
+  const cards = store.cards(project, { open: true, done: true }).filter((card) => card.epic === from);
+  if (!cards.length) throw new DandoriError(`Unknown epic "${from}"`);
+  for (const card of cards) {
+    if (to?.trim()) card.epic = to.trim();
+    else delete card.epic;
+    store.update(card);
+  }
+  return cards.length;
 }
 
 export function check(store) {

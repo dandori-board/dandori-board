@@ -2,7 +2,7 @@ import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addCard, addNote, moveCard, setFields, setImpediment } from './cards.js';
+import { findOperation, snapshot } from './operations.js';
 import { DandoriError, Store } from './store.js';
 import { Sync } from './sync.js';
 
@@ -19,8 +19,6 @@ const TYPES = {
 };
 const IMAGES = ['.svg', '.png', '.jpg', '.webp'];
 const MAX_BODY = 1024 * 1024;
-
-const summary = ({ log, notes, ...card }) => ({ ...card, hasNotes: Boolean(notes) });
 
 function revision(dir) {
   const files = ['projects', 'done'].flatMap((folder) =>
@@ -45,23 +43,6 @@ async function body(request) {
   }
 }
 
-const WRITES = {
-  'POST cards': (store, _, { project, title, ...options }) => {
-    const card = addCard(store, project, title, options);
-    return [card, `add ${card.title}`];
-  },
-  'POST move': (store, key, { status, ...options }) => {
-    const card = moveCard(store, key, status, options);
-    return [card, `move to ${card.status}`];
-  },
-  'PATCH card': (store, key, changes) => [setFields(store, key, changes), `set ${Object.keys(changes).join(', ')}`],
-  'POST note': (store, key, { text }) => [addNote(store, key, text), 'add note'],
-  'POST impediment': (store, key, { reason }) => [
-    setImpediment(store, key, reason?.trim() || null),
-    reason ? 'mark as impeded' : 'resolve impediment',
-  ],
-};
-
 function sendFile(response, base, path, allowed) {
   const file = resolve(base, `.${sep}${path}`);
   const type = TYPES[extname(file)];
@@ -80,23 +61,15 @@ export async function startServer(dir, { port = 4720, sync: syncOptions } = {}) 
   let lastRequest = Date.now();
 
   async function api(request, url) {
-    const [, , resource, key, action] = url.pathname.split('/').map(decodeURIComponent);
+    const path = url.pathname.split('/').slice(2).map(decodeURIComponent);
+    const [resource, key] = path;
     const { method } = request;
     if (method === 'GET' && resource === 'state') {
       sync.refresh();
       return { revision: revision(dir), sync: sync.state };
     }
     if (method === 'GET' && resource === 'board') {
-      return sync.locked(() => {
-        const store = new Store(dir);
-        return {
-          revision: revision(dir),
-          sync: sync.state,
-          board: store.board,
-          cards: store.allCards().map(summary),
-          done: store.allCards({ open: false, done: true }).map(summary),
-        };
-      });
+      return sync.locked(() => ({ revision: revision(dir), sync: sync.state, ...snapshot(new Store(dir)) }));
     }
     if (method === 'GET' && resource === 'cards' && key) return sync.locked(() => new Store(dir).card(key));
     if (method === 'POST' && resource === 'sync') {
@@ -104,16 +77,16 @@ export async function startServer(dir, { port = 4720, sync: syncOptions } = {}) 
       return { revision: revision(dir), sync: sync.state };
     }
 
-    const operation = resource === 'cards' && WRITES[`${method} ${key ? action || 'card' : 'cards'}`];
+    const operation = findOperation(method, path);
     if (!operation) return null;
     if (sync.readOnly) throw new DandoriError(sync.state.message);
     const input = await body(request);
     return sync.locked(() => {
       const store = new Store(dir);
-      const [card, message] = operation(store, key, input);
+      const [result, message] = operation(store, input);
       store.save();
-      sync.changed(`${card.key}: ${message}`);
-      return { card, revision: revision(dir), sync: sync.state };
+      sync.changed(message);
+      return { ...result, revision: revision(dir), sync: sync.state };
     });
   }
 
@@ -121,7 +94,7 @@ export async function startServer(dir, { port = 4720, sync: syncOptions } = {}) 
     lastRequest = Date.now();
     const json = (status, value) =>
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
-    response.setHeader('content-security-policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    response.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     response.setHeader('x-content-type-options', 'nosniff');
     try {
       // Other sites open in the same browser must not reach the board through DNS rebinding or cross-site requests.

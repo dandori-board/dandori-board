@@ -1,7 +1,7 @@
 import { PATHS, avatar, h, icon, priorityIcon, projectLogo, typeIcon } from './dom.js';
 import { priorityName, t } from './i18n.js';
-import { stopReason } from './board.js';
-import { toggleImpediment } from './overlay.js';
+import { epicsOf, stopReason } from './board.js';
+import { confirmRemove, toggleImpediment } from './overlay.js';
 import { api, change, column, doneStatus, findCard, move, project, select, setFields, state, stopped } from './state.js';
 
 const when = (date) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
@@ -66,7 +66,7 @@ export function panelView() {
   const card = state.selected;
   const { board } = state;
   const everyCard = [...state.cards, ...state.done];
-  const epics = [...new Set(everyCard.filter((c) => c.epic && project(c) === project(card)).map((c) => c.epic))];
+  const epics = epicsOf(project(card));
   const type = board.types.find((item) => item.id === card.type);
   const note = h('input', { 'aria-label': t('addNote'), placeholder: t('addNote') });
   return [
@@ -129,6 +129,11 @@ export function panelView() {
         ),
       ),
     ),
-    h('div', { class: 'panel-foot' }, t('panelShortcuts', { n: board.columns.length })),
+    h(
+      'div',
+      { class: 'panel-foot' },
+      h('span', { class: 'shortcuts' }, t('panelShortcuts', { n: board.columns.length })),
+      h('button', { type: 'button', class: 'end remove', onclick: () => confirmRemove(card) }, icon(PATHS.trash, { size: 13 }), t('delete')),
+    ),
   ];
 }

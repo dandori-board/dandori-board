@@ -1,9 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { mergeProject } from './merge.js';
 import { DandoriError, Store } from './store.js';
 
 const MAX_OUTPUT = 64 * 1024 * 1024;
 const PUSH_ATTEMPTS = 6;
+const CARD_FILE = /^(projects|done)\/[^/]+\.json$/;
+
+export const FOLDERS = ['board.json', 'projects', 'done', 'assets'];
 
 export class Git {
   constructor(dir) {
@@ -56,10 +61,12 @@ export class Git {
   mergeCards(reason) {
     const base = this.run('merge-base', 'HEAD', '@{upstream}');
     const changed = this.run('diff', '--name-only', base, 'HEAD').split('\n');
-    if (this.run('status', '--porcelain', '-uno') || !changed.every((path) => /^(projects|done)\/[^/]+\.json$/.test(path))) {
+    const others = changed.filter((path) => !CARD_FILE.test(path));
+    const theirs = this.run('diff', '--name-only', base, '@{upstream}').split('\n');
+    if (this.run('status', '--porcelain', '-uno') || others.some((path) => theirs.includes(path))) {
       throw new DandoriError(`The board changed in two places and needs a manual merge in ${this.dir}:\n${reason}`);
     }
-    const ids = [...new Set(changed.map((path) => path.split('/')[1].replace('.json', '')))];
+    const ids = [...new Set(changed.filter((path) => CARD_FILE.test(path)).map((path) => path.split('/')[1].replace('.json', '')))];
     const read = (ref, path) => {
       const file = this.try('show', `${ref}:${path}`);
       return file.ok ? JSON.parse(file.output) : { cards: [] };
@@ -73,6 +80,7 @@ export class Git {
     const previous = this.run('rev-parse', 'HEAD');
     try {
       this.run('reset', '--hard', '--quiet', '@{upstream}');
+      if (others.length) this.run('checkout', '--quiet', previous, '--', ...others);
       const store = new Store(this.dir);
       for (const [id, content] of merged) store.replace(store.project(id), content);
       store.save();
@@ -85,7 +93,7 @@ export class Git {
 
   commit(message) {
     if (!this.enabled) return;
-    this.run('add', '--', 'projects', 'done');
+    this.run('add', '--', ...FOLDERS.filter((path) => existsSync(join(this.dir, path))));
     if (this.try('diff', '--cached', '--quiet').ok) return;
     const result = this.try('commit', '--quiet', '-m', message);
     if (!result.ok) throw new DandoriError(`Saved, but the commit failed:\n${result.output}`);
