@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 
 export class DandoriError extends Error {}
 
+const toJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
 const readJson = (path) => {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
@@ -12,10 +14,10 @@ const readJson = (path) => {
   }
 };
 
-const writeJson = (path, value) => {
+const writeFile = (path, content) => {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(temporary, content);
   renameSync(temporary, path);
 };
 
@@ -32,13 +34,15 @@ export function findDataDir(option) {
   return dir;
 }
 
-export const saveDataDir = (dir) => writeJson(configPath(), { data: resolve(dir) });
+export const saveDataDir = (dir) => writeFile(configPath(), toJson({ data: resolve(dir) }));
 
 export class Store {
   constructor(dir) {
     this.dir = dir;
     this.board = readJson(join(dir, 'board.json'));
     this.files = new Map();
+    this.images = new Map();
+    this.boardChanged = false;
   }
 
   project(ref) {
@@ -64,10 +68,11 @@ export class Store {
   }
 
   file(folder, project) {
-    const path = join(this.dir, folder, `${project.id}.json`);
+    const path = `${folder}/${project.id}.json`;
     if (!this.files.has(path)) {
-      const content = existsSync(path) ? readJson(path) : folder === 'projects' ? { lastNumber: 0, cards: [] } : { cards: [] };
-      this.files.set(path, { content, dirty: false });
+      const empty = folder === 'projects' ? { lastNumber: 0, cards: [] } : { cards: [] };
+      const full = join(this.dir, path);
+      this.files.set(path, { content: existsSync(full) ? readJson(full) : empty, dirty: false });
     }
     return this.files.get(path);
   }
@@ -83,11 +88,14 @@ export class Store {
     return this.board.projects.flatMap((project) => this.cards(project, options));
   }
 
-  card(key) {
+  find(key) {
     const wanted = String(key).toUpperCase();
-    const project = this.project(wanted.split('-')[0]);
-    const found = this.cards(project, { open: true, done: true }).find((c) => c.key === wanted);
-    if (!found) throw new DandoriError(`Card ${wanted} does not exist`);
+    return this.cards(this.project(wanted.split('-')[0]), { open: true, done: true }).find((c) => c.key === wanted);
+  }
+
+  card(key) {
+    const found = this.find(key);
+    if (!found) throw new DandoriError(`Card ${String(key).toUpperCase()} does not exist`);
     return found;
   }
 
@@ -109,11 +117,23 @@ export class Store {
       const index = file.content.cards.findIndex((c) => c.key === card.key);
       if (folder === target) {
         if (index < 0) file.content.cards.push(card);
+        else file.content.cards[index] = card;
         file.dirty = true;
       } else if (index >= 0) {
         file.content.cards.splice(index, 1);
         file.dirty = true;
       }
+    }
+  }
+
+  remove(card) {
+    const project = this.project(card.key.split('-')[0]);
+    for (const folder of ['projects', 'done']) {
+      const file = this.file(folder, project);
+      const index = file.content.cards.indexOf(card);
+      if (index < 0) continue;
+      file.content.cards.splice(index, 1);
+      file.dirty = true;
     }
   }
 
@@ -124,10 +144,19 @@ export class Store {
     write('done', { cards: cards.filter(isDone) });
   }
 
+  setBoard(board) {
+    this.board = board;
+    this.boardChanged = true;
+  }
+
   save() {
+    for (const [path, data] of this.images) writeFile(join(this.dir, path), Buffer.from(data, 'base64'));
+    if (this.boardChanged) writeFile(join(this.dir, 'board.json'), toJson(this.board));
     for (const [path, file] of this.files) {
-      if (file.dirty) writeJson(path, file.content);
+      if (file.dirty) writeFile(join(this.dir, path), toJson(file.content));
       file.dirty = false;
     }
+    this.boardChanged = false;
+    this.images.clear();
   }
 }

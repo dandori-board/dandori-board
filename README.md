@@ -25,7 +25,7 @@ You need Git and Node.js 20 or newer, on Linux or macOS.
    dandori-board/bin/dandori.js init dandori
    ```
 
-3. Edit `dandori/board.json` with your projects, columns and owners, and replace the example cards.
+3. Replace the example project with your own, in `dandori/board.json` or later in *Settings*.
 4. Push it to your private repository:
 
    ```bash
@@ -49,10 +49,13 @@ To update Dandori later, run `git pull` inside `dandori-board`.
 
 `dandori open` starts a small server that only your computer can reach, and opens the board in the browser.
 
-- Drag cards between columns, or press `1` to `5` on a selected card.
+- Drag cards between columns or inside one to choose their order, or press `1` to `5` on a selected card.
 - `C` creates a card in one line: `website: Add dark mode !high #feature @claude ~launch >WEB-2`.
 - `Ctrl K` finds any card or project, `/` filters, and the right button opens the card menu.
 - Click a card to edit it. Fields are saved when you leave them.
+- *Epics* shows the progress of each goal, with its cards in steps that follow their dependencies.
+- *Settings* edits the projects, columns, types, owners, pictures and rules.
+- Cards can be deleted from their menu, with undo.
 - *Finished* groups the cards by version and copies a changelog.
 
 Changes are saved to the files at once, then committed and pushed together a few seconds later. Changes made by the CLI or by an agent show up by themselves.
@@ -79,7 +82,7 @@ Commands that write pull first, then commit and push. Use `--no-sync` to skip Gi
 | `done/<id>.json` | Finished cards of a project |
 | `assets/` | Optional images for projects and owners |
 
-In `board.json`, `language` can be `en` or `pt-BR`. A project can have a `"logo": "website.png"`, and `"avatars": { "Me": "me.png" }` sets the pictures of the owners. Both look inside `assets/`.
+In `board.json`, `language` can be `en` or `pt-BR`. A project can have a `"logo": "website.png"`, and `"avatars": { "Me": "me.png" }` sets the pictures of the owners. Both look inside `assets/`. Everything in this file can also be changed in *Settings*.
 
 The last column always means done. `dandori check` looks for problems in the data.
 

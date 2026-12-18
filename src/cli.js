@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { addCard, addNote, check, fieldNames, moveCard, openDependencies, setFields, setImpediment } from './cards.js';
+import { addCard, addNote, check, columnCards, fieldNames, moveCard, openDependencies, removeCard, setFields, setImpediment } from './cards.js';
 import { Git } from './git.js';
 import { withLockSync } from './lock.js';
 import { open } from './open.js';
@@ -28,6 +28,8 @@ Write (pulls first, then commits and pushes)
   note KEY "TEXT"                  Add a note to the log
   impede KEY "REASON"              Mark as impeded
   resolve KEY                      Remove the impediment
+  order KEY                        --before KEY, --first or --last in its column
+  remove KEY                       Delete a card for good
 
 Setup
   init DIR                         Create a new board from the example
@@ -49,6 +51,9 @@ const OPTIONS = {
   version: { type: 'string' },
   note: { type: 'string' },
   search: { type: 'string' },
+  before: { type: 'string' },
+  first: { type: 'boolean' },
+  last: { type: 'boolean' },
   data: { type: 'string' },
   port: { type: 'string' },
   done: { type: 'boolean' },
@@ -83,7 +88,13 @@ function line(store, card) {
 function list(store, [projectRef], options) {
   const scope = options.done ? { open: false, done: true } : {};
   const status = options.status && store.status(options.status);
-  return (projectRef ? store.cards(store.project(projectRef), scope) : store.allCards(scope)).filter(
+  const project = projectRef && store.project(projectRef);
+  const cards = options.done
+    ? project ? store.cards(project, scope) : store.allCards(scope)
+    : store.board.columns
+        .flatMap((column) => columnCards(store, column.id))
+        .filter((card) => (project ? card.key.startsWith(`${project.key}-`) : !store.project(card.key.split('-')[0]).archived));
+  return cards.filter(
     (card) =>
       (!status || card.status === status) &&
       (!options.owner || same(card.owner, options.owner)) &&
@@ -124,7 +135,7 @@ const WRITES = {
   },
   move: (store, [key, status], o) => {
     if (!key || !status) throw new DandoriError('Usage: dandori move KEY STATUS');
-    const card = moveCard(store, key, status, o);
+    const card = moveCard(store, key, status, { version: o.version, note: o.note });
     return [card, `${card.key}: move to ${card.status}`];
   },
   set: (store, [key, ...pairs]) => {
@@ -144,6 +155,22 @@ const WRITES = {
   resolve: (store, [key]) => {
     const card = setImpediment(store, key, null);
     return [card, `${card.key}: resolve impediment`];
+  },
+  order: (store, [key], o) => {
+    if (!key || [o.before, o.first, o.last].filter(Boolean).length !== 1) {
+      throw new DandoriError('Usage: dandori order KEY --before KEY | --first | --last');
+    }
+    const { status } = store.card(key);
+    if (status === store.doneStatus) throw new DandoriError('Finished cards are always sorted by date');
+    const others = columnCards(store, status).filter((card) => card !== store.card(key));
+    const before = o.before || (o.first && others[0]?.key) || null;
+    const card = moveCard(store, key, status, { before });
+    return [card, `${card.key}: reorder`];
+  },
+  remove: (store, [key]) => {
+    if (!key) throw new DandoriError('Usage: dandori remove KEY');
+    const card = removeCard(store, key);
+    return [card, `${card.key}: delete`];
   },
 };
 
@@ -180,6 +207,7 @@ function write(dir, command, args, options) {
     git.commit(message);
     git.push();
   }
+  if (command === 'remove') return `${card.key} deleted`;
   const saved = current(dir, card);
   return options.json ? JSON.stringify(saved, null, 2) : line(new Store(dir), saved);
 }

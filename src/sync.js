@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { Git } from './git.js';
+import { FOLDERS, Git } from './git.js';
 import { withLock } from './lock.js';
 
 const exec = promisify(execFile);
@@ -61,7 +63,7 @@ export class Sync {
     const messages = this.pending.splice(0);
     if (!messages.length) return;
     try {
-      await this.git('add', '--', 'board.json', 'projects', 'done');
+      await this.git('add', '--', ...FOLDERS.filter((path) => existsSync(join(this.dir, path))));
       if (await this.test('diff', '--cached', '--quiet')) return;
       const [first] = messages;
       const keys = [...new Set(messages.map((text) => text.split(':')[0]))];

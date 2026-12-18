@@ -15,8 +15,19 @@ export const test = base.extend({
   board: async ({ page, data }, use) => {
     const app = await startServer(data, { port: 0 });
     await page.goto(app.url);
+    await page.locator('.card').first().waitFor();
     await use(boardActions(page));
     await app.close();
+  },
+  phone: async ({ browser, data }, use) => {
+    const site = await startServer(data, { port: 0 });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.goto(site.url);
+    await page.locator('.card').first().waitFor();
+    await use(boardActions(page));
+    await context.close();
+    await site.close();
   },
 });
 
