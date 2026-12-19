@@ -10,9 +10,11 @@ The board is plain JSON in a Git repository. Always go through the `dandori` com
 Read in one call. A project is its id or key, in any case:
 
 ```bash
-dandori sync && dandori list website        # open cards, one line each
-dandori sync && dandori show WEB-12         # notes and the last 3 log entries
+dandori list website        # open cards, one line each
+dandori show WEB-12         # notes and the last 3 log entries
 ```
+
+`list` and `show` read the local copy only. Run `dandori sync` once before the first read of a session, or when another machine may have changed the board: it pulls and also pushes, so it is not a read-only refresh, and it fails offline. Writes already pull first.
 
 `list` also takes `--status S`, `--owner O`, `--type T`, `--epic E`, `--search TEXT` and `--done`, and works without a project. `show` takes `--full`.
 
